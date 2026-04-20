@@ -15,8 +15,25 @@ const { cleanupExpiredAvailableDonations } = require('./utils/donationExpiry');
 
 const app = express();
 
+const configuredCorsOrigins = (process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map(origin => origin.trim())
+    .filter(Boolean);
+
+const corsOptions = configuredCorsOrigins.length
+    ? {
+        origin(origin, callback) {
+            if (!origin || configuredCorsOrigins.includes(origin)) {
+                return callback(null, true);
+            }
+
+            return callback(null, false);
+        }
+    }
+    : { origin: true };
+
 // Middleware
-app.use(cors());
+app.use(cors(corsOptions));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -35,12 +52,25 @@ app.use('/api/volunteers', volunteerRoutes);
 // Aliases to support legacy frontend route names (/api/ngo/...)
 const ngoController = require('./controllers/ngoController');
 const authMiddleware = require('./middleware/auth');
-app.get('/api/ngo/stats', ngoController.getNgoDashboardStats);
+app.get('/api/ngo/stats', authMiddleware, ngoController.getNgoDashboardStats);
 app.get('/api/ngo/requests', authMiddleware, ngoController.getNgoRequests);
 
 // Health check
 app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', message: 'FeedLink Backend is running' });
+});
+
+// Root endpoint for direct backend URL checks
+app.get('/', (req, res) => {
+    res.json({
+        status: 'ok',
+        message: 'FeedLink Backend is running',
+        routes: {
+            health: '/api/health',
+            auth: '/api/auth',
+            users: '/api/users'
+        }
+    });
 });
 
 // Error handling
